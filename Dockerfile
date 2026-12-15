@@ -12,9 +12,11 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-ARG SPARK_IMAGE=docker.jampp.com/spark-base/spark:v3.3.0-arm
-ARG HADOOP_AWS_VERSION=3.3.2
-ARG AWS_JAVA_SDK_BUNDLE_VERSION=1.11.1026
+# Spark the operator runs spark-submit with. 3.5.3 with Java 17, as the DNN jobs' image
+# (dnn-discovery's dense_features/Dockerfile). For the Spark 3.3 operator (v3.3.0.x), pass
+# --build-arg SPARK_IMAGE=docker.jampp.com/spark-base/spark:v3.3.0-arm, HADOOP_AWS_VERSION=3.3.2 and
+# AWS_JAVA_SDK_BUNDLE_VERSION=1.11.1026.
+ARG SPARK_IMAGE=apache/spark:3.5.3-java17
 
 FROM golang:1.19.2-alpine as builder
 
@@ -35,6 +37,11 @@ COPY pkg/ pkg/
 RUN CGO_ENABLED=0 GOOS=linux GO111MODULE=on go build -a -o /usr/bin/spark-operator main.go
 
 FROM ${SPARK_IMAGE}
+# Declared inside the stage: an ARG declared before the first FROM is only visible to the FROM lines,
+# so the RUN lines below would get empty versions. The S3A jars must match the Hadoop the Spark image
+# was built with (Spark 3.5: Hadoop 3.3.4), and hadoop-aws 3.3.4 was built against SDK bundle 1.12.262.
+ARG HADOOP_AWS_VERSION=3.3.4
+ARG AWS_JAVA_SDK_BUNDLE_VERSION=1.12.262
 USER root
 COPY --from=builder /usr/bin/spark-operator /usr/bin/
 RUN apt-get update --allow-releaseinfo-change \
